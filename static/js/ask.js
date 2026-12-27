@@ -37,6 +37,9 @@
   }
 
   if (workspace.classList.contains("has-messages")) {
+    document.querySelectorAll("[data-raw-md]").forEach((el) => {
+      el.innerHTML = renderMarkdown(el.dataset.rawMd || "");
+    });
     scrollToBottom();
   }
 
