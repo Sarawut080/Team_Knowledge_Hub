@@ -110,6 +110,14 @@ class AIGateway:
             max_retries=0 if is_local else 1,
         )
 
+    def _local_chat_kwargs(self) -> dict[str, object]:
+        kwargs: dict[str, object] = {
+            "max_tokens": int(self.cfg.get("CHAT_MAX_TOKENS", 512)),
+        }
+        if self.cfg.get("CHAT_PRIMARY_DISABLE_THINKING", True):
+            kwargs["reasoning_effort"] = "none"
+        return kwargs
+
     def chat_complete(
         self,
         messages: list[dict[str, str]],
@@ -123,11 +131,14 @@ class AIGateway:
             api_key = self.cfg.get("DIGEST_API_KEY", "")
             model = self.cfg.get("DIGEST_MODEL", "gemini-2.5-flash")
             if base_url and api_key:
-                client = self._make_sync_client(base_url, api_key, is_local=False)
+                is_local = "127.0.0.1" in base_url or "localhost" in base_url or "192.168." in base_url
+                client = self._make_sync_client(base_url, api_key, is_local=is_local)
+                extra = self._local_chat_kwargs() if is_local else {}
                 resp = client.chat.completions.create(
                     model=model,
                     messages=messages,
                     temperature=temperature,
+                    **extra,
                 )
                 return ChatResult(
                     text=(resp.choices[0].message.content or "").strip(),
@@ -149,6 +160,7 @@ class AIGateway:
                     model=model,
                     messages=messages,
                     temperature=temperature,
+                    **self._local_chat_kwargs(),
                 )
                 return ChatResult(
                     text=(resp.choices[0].message.content or "").strip(),
@@ -198,6 +210,7 @@ class AIGateway:
                     messages=messages,
                     temperature=temperature,
                     stream=True,
+                    **self._local_chat_kwargs(),
                 )
                 yield ("meta", f"local_primary:{model}")
                 async for chunk in stream:

@@ -88,20 +88,32 @@ def retrieve_hits(
     *,
     source_filter: str | None = None,
     date_from: date | None = None,
-    top_k: int = 8,
+    top_k: int = 5,
 ) -> list[SearchHit]:
     gateway = get_ai_gateway()
     vectors = gateway.embed_texts([question])
     query_vec = vectors[0] if vectors else None
     backend = get_search_backend()
-    return backend.hybrid_search(
+    raw_hits = backend.hybrid_search(
         query_text=question,
         query_vec=query_vec,
         embedding_model=gateway.embedding_model,
         source_filter=source_filter or None,
         date_from=date_from,
-        top_k=top_k,
+        top_k=top_k * 2,
     )
+    # Deduplicate near-identical snippets (e.g., V4 vs V5 copies) to keep local prompts fast
+    seen_prefixes: set[str] = set()
+    unique_hits: list[SearchHit] = []
+    for hit in raw_hits:
+        key = " ".join(hit.content.split())[:140]
+        if key in seen_prefixes:
+            continue
+        seen_prefixes.add(key)
+        unique_hits.append(hit)
+        if len(unique_hits) >= top_k:
+            break
+    return unique_hits
 
 
 def ask_sync(
@@ -109,7 +121,7 @@ def ask_sync(
     *,
     source_filter: str | None = None,
     date_from: date | None = None,
-    top_k: int = 8,
+    top_k: int = 5,
 ) -> RAGResponse:
     clean_q = (question or "").strip()
     if not clean_q:
@@ -152,7 +164,7 @@ async def ask_stream_async(
     *,
     source_filter: str | None = None,
     date_from: date | None = None,
-    top_k: int = 8,
+    top_k: int = 5,
 ) -> AsyncIterator[str]:
     """Async SSE generator safe for Django 5.2 ASGI StreamingHttpResponse."""
     clean_q = (question or "").strip()

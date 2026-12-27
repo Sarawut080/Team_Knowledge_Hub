@@ -194,6 +194,8 @@ AI_GATEWAY = {
     "EMBEDDING_MODEL": os.getenv("EMBEDDING_MODEL", "gemini-embedding-001").strip(),
     "EMBEDDING_DIMENSIONS": int(os.getenv("EMBEDDING_DIMENSIONS", "1024")),
     "LOCAL_CONNECT_TIMEOUT": float(os.getenv("LOCAL_AI_CONNECT_TIMEOUT", "3.0")),
+    "CHAT_PRIMARY_DISABLE_THINKING": env_bool("CHAT_LLM_PRIMARY_DISABLE_THINKING", default=True),
+    "CHAT_MAX_TOKENS": int(os.getenv("CHAT_LLM_MAX_TOKENS", "512")),
 }
 
 # External Connectors & LINE OA
