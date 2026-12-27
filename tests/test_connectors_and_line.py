@@ -117,3 +117,68 @@ def test_line_webhook_signature_verification(client, settings):
     assert ok_resp.status_code == 200
     assert ok_resp.json()["processed"] == 1
     mock_reply.assert_called_once()
+
+
+def test_local_gdrive_sync_and_path_traversal_guard(client, api_headers, settings, tmp_path):
+    from apps.chat.models import FileAsset
+    from apps.connectors.services.gdrive import sync_local_gdrive_folder
+
+    fake_drive = tmp_path / "MyDrive"
+    (fake_drive / "03_Smart_City").mkdir(parents=True)
+    (fake_drive / "VDO").mkdir(parents=True)
+
+    (fake_drive / "03_Smart_City" / "spec.txt").write_text(
+        "แผนงาน Smart City ท่าโพธิ์ ระบบบริหารจัดการขยะ",
+        encoding="utf-8",
+    )
+    (fake_drive / "03_Smart_City" / "handover.gdoc").write_text(
+        json.dumps({"doc_id": "abc123", "url": "https://docs.google.com/document/d/abc123"}),
+        encoding="utf-8",
+    )
+    (fake_drive / "03_Smart_City" / "archive.7z").write_bytes(b"7z\xbc\xaf\x27\x1c" + b"x" * 20)
+    (fake_drive / "VDO" / "movie.mp4").write_bytes(b"fakevideo")
+
+    settings.CONNECTORS = {
+        **settings.CONNECTORS,
+        "GDRIVE_LOCAL_ROOT": str(fake_drive),
+        "GDRIVE_LOCAL_DIRS": ["*"],
+        "GDRIVE_EXCLUDE_DIRS": ["VDO"],
+        "GDRIVE_MAX_EXTRACT_MB": 25,
+    }
+
+    res1 = sync_local_gdrive_folder()
+    assert res1["status"] == "ok"
+    assert res1["synced"] == 3  # spec.txt, handover.gdoc, archive.7z (VDO excluded)
+    assert res1["indexed_text"] == 1
+    assert res1["indexed_meta"] == 2
+
+    # Second run is incremental -> 0 new synced, 3 unchanged
+    res2 = sync_local_gdrive_folder()
+    assert res2["synced"] == 0
+    assert res2["unchanged"] == 3
+
+    # .gdoc shortcut chunk points to real Google Docs URL
+    gdoc_chunk = KnowledgeChunk.objects.get(title="Drive: handover.gdoc")
+    assert gdoc_chunk.source_url == "https://docs.google.com/document/d/abc123"
+
+    # Downloading synced local Drive file works safely with nosniff
+    txt_asset = FileAsset.objects.get(source="gdrive", original_name="spec.txt")
+    evil_asset = FileAsset.objects.create(
+        source=FileAsset.Source.GDRIVE,
+        external_id="evil",
+        original_name="win.ini",
+        stored_path="gdrive_local::../../../Windows/win.ini",
+        mime_type="text/plain",
+        size_bytes=10,
+        uploaded_by_name="Google Drive",
+        sha256_hash="f" * 64,
+    )
+
+    # Path traversal attempt via tampered gdrive_local:: path is blocked (403)
+    bad_dl = client.get(evil_asset.download_url, **api_headers)
+    assert bad_dl.status_code == 403
+
+    dl = client.get(txt_asset.download_url, **api_headers)
+    assert dl.status_code == 200
+    assert dl["X-Content-Type-Options"] == "nosniff"
+    dl.close()

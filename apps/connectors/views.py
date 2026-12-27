@@ -43,9 +43,11 @@ def connections_page(request: HttpRequest) -> HttpResponse:
         {
             "key": "gdrive",
             "label": "Google Drive",
-            "configured": bool(cfg.get("GDRIVE_SERVICE_ACCOUNT_JSON")),
+            "configured": bool(cfg.get("GDRIVE_SERVICE_ACCOUNT_JSON") or cfg.get("GDRIVE_LOCAL_ROOT")),
             "cursor": cursor_by_conn.get("gdrive"),
-            "desc": "ซิงค์โฟลเดอร์ที่แชร์ให้บอทระบบ",
+            "desc": f"ซิงค์จาก {cfg.get('GDRIVE_LOCAL_ROOT')}"
+            if cfg.get("GDRIVE_LOCAL_ROOT")
+            else "ซิงค์โฟลเดอร์ที่แชร์ให้บอทระบบ",
         },
         {
             "key": "discord",
@@ -74,6 +76,7 @@ def connections_page(request: HttpRequest) -> HttpResponse:
             "sources": sources,
             "cursors": cursors,
             "gdrive_sa_email": cfg.get("GDRIVE_SERVICE_ACCOUNT_EMAIL", ""),
+            "gdrive_local_root": cfg.get("GDRIVE_LOCAL_ROOT", ""),
             "ai_status": ai_status,
         },
     )

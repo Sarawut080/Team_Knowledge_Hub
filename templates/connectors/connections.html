@@ -68,7 +68,12 @@
         <li>วางอีเมลด้านล่างและเลือกสิทธิ์ <strong>Viewer</strong></li>
         <li>กดส่งครั้งเดียว ระบบจะซิงค์ไฟล์ใหม่และไฟล์ที่แก้ให้อัตโนมัติทุกวัน</li>
       </ol>
-      {% if gdrive_sa_email %}
+      {% if gdrive_local_root %}
+        <div class="badge badge-success" style="padding:6px 12px;border-radius:8px;">
+          {% lucide_icon "check-circle-2" size=14 %}
+          <span>เชื่อมต่อโฟลเดอร์ในเครื่องแล้ว: {{ gdrive_local_root }}</span>
+        </div>
+      {% elif gdrive_sa_email %}
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <code id="gdrive-email-code" style="padding:8px 12px;background:var(--bg-subtle);border-radius:8px;font-size:13px;">{{ gdrive_sa_email }}</code>
           <button type="button" id="copy-gdrive-btn" class="btn btn-secondary">

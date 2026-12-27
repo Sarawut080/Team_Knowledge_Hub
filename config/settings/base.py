@@ -202,6 +202,13 @@ CONNECTORS = {
     "CLICKUP_TEAM_ID": os.getenv("CLICKUP_TEAM_ID", "").strip(),
     "GDRIVE_SERVICE_ACCOUNT_JSON": os.getenv("GDRIVE_SERVICE_ACCOUNT_JSON", "").strip(),
     "GDRIVE_SERVICE_ACCOUNT_EMAIL": os.getenv("GDRIVE_SERVICE_ACCOUNT_EMAIL", "").strip(),
+    "GDRIVE_LOCAL_ROOT": os.getenv("GDRIVE_LOCAL_ROOT", "").strip(),
+    "GDRIVE_LOCAL_DIRS": env_list("GDRIVE_LOCAL_DIRS", []),
+    "GDRIVE_EXCLUDE_DIRS": env_list(
+        "GDRIVE_EXCLUDE_DIRS",
+        ["VDO", "wallpaper_engine", ".git", "node_modules", ".venv", "__pycache__"],
+    ),
+    "GDRIVE_MAX_EXTRACT_MB": int(os.getenv("GDRIVE_MAX_EXTRACT_MB", "25")),
     "DISCORD_BOT_TOKEN": os.getenv("DISCORD_BOT_TOKEN", "").strip(),
     "DISCORD_CHANNEL_IDS": env_list("DISCORD_CHANNEL_IDS", []),
 }

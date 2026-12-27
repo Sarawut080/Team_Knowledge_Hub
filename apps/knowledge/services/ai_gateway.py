@@ -13,6 +13,11 @@ import httpx
 from django.conf import settings
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI, OpenAI
 
+try:
+    from httpx2 import Timeout as OpenAITimeout
+except ImportError:
+    from httpx import Timeout as OpenAITimeout
+
 logger = logging.getLogger(__name__)
 
 
@@ -42,9 +47,10 @@ class AIGateway:
     def local_connect_timeout(self) -> float:
         return float(self.cfg.get("LOCAL_CONNECT_TIMEOUT", 3.0))
 
-    def _timeout(self, is_local: bool) -> httpx.Timeout:
+    def _timeout(self, is_local: bool):
         connect = self.local_connect_timeout if is_local else 10.0
-        return httpx.Timeout(connect=connect, read=60.0, write=30.0, pool=5.0)
+        read = 120.0 if is_local else 60.0
+        return OpenAITimeout(connect=connect, read=read, write=30.0, pool=5.0)
 
     def _has_primary_chat(self) -> bool:
         return bool(self.cfg.get("CHAT_PRIMARY_BASE_URL"))

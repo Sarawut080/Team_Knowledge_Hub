@@ -46,10 +46,24 @@ def sanitize_original_name(filename: str) -> str:
     return (cleaned or "untitled")[:500]
 
 
+GDRIVE_LOCAL_PREFIX = "gdrive_local::"
+
+
 def resolve_stored_path(stored_path: str) -> Path:
-    """Resolve a stored relative path strictly inside MEDIA_ROOT (Path Traversal Guard)."""
+    """Resolve a stored relative path strictly inside MEDIA_ROOT or GDRIVE_LOCAL_ROOT."""
     if not stored_path or "\x00" in stored_path:
         raise PermissionDenied("Invalid file path.")
+    if stored_path.startswith(GDRIVE_LOCAL_PREFIX):
+        rel = stored_path[len(GDRIVE_LOCAL_PREFIX) :]
+        gdrive_root_raw = getattr(settings, "CONNECTORS", {}).get("GDRIVE_LOCAL_ROOT", "")
+        if not gdrive_root_raw:
+            raise PermissionDenied("Local Google Drive root is not configured.")
+        gdrive_root = Path(gdrive_root_raw).resolve()
+        candidate = (gdrive_root / rel).resolve()
+        if not candidate.is_relative_to(gdrive_root):
+            raise PermissionDenied("Path traversal detected.")
+        return candidate
+
     media_root = get_media_root()
     candidate = (media_root / stored_path).resolve()
     if not candidate.is_relative_to(media_root):

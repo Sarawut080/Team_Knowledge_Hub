@@ -6,7 +6,7 @@
 - **แชททีม Real-time + อัปโหลดได้ทุกประเภทไฟล์:** ส่งข้อความสดผ่าน WebSocket (`django-channels` + `uvicorn --workers 1`) พร้อมลากวางไฟล์ได้ทุกชนิดลง `D:\team-hub-files\` (มี SHA-256 Deduplication, Path Traversal Guard, และ Stored XSS Protection)
 - **ถาม AI พร้อมแหล่งอ้างอิง (RAG):** ค้นหาแบบ Hybrid Search (Vector 1024 dims + PostgreSQL `pg_trgm` `word_similarity` `<%` สำหรับภาษาไทย + RRF) ตอบแบบ Streaming พร้อมลิงก์ต้นฉบับและวันที่อัปเดต
 - **Pluggable Local + Cloud AI Gateway:** แยก 3 สล็อตอิสระ (`CHAT_LLM`, `DIGEST_LLM`, `EMBEDDING 1024d`) เสียบ Local AI (`llama.cpp` / `Ollama` / `vLLM` / `bge-m3`) ได้ทันทีพร้อม Auto-Fallback ไป Cloud API เมื่อเครื่อง Local ออฟไลน์
-- **Auto-Sync & Daily Digest:** ดึงข้อมูลจาก **ClickUp, Google Drive (Service Account), Discord** และ **LINE OA** พร้อมสรุปงานรายวันทุกคืนและส่ง Morning Briefing ตอนเช้า
+- **Auto-Sync & Daily Digest:** ดึงข้อมูลจาก **ClickUp, Google Drive (รองรับทั้งโฟลเดอร์ `G:\My Drive` ในเครื่องและ Service Account API), Discord** และ **LINE OA** พร้อมสรุปงานรายวันทุกคืนและส่ง Morning Briefing ตอนเช้า
 
 ## โครงสร้างโปรเจกต์
 ```text
