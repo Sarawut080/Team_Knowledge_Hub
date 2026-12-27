@@ -55,3 +55,44 @@ class KnowledgeChunk(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.source_type}] {self.title[:60]}"
+
+
+class AskThread(models.Model):
+    """Persistent multi-turn Ask AI conversation thread."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=200)
+    owner_name = models.CharField(max_length=120, default="สมาชิกทีม")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ask_threads"
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return self.title[:60]
+
+
+class AskTurn(models.Model):
+    """Single user or assistant turn inside an AskThread."""
+
+    class Role(models.TextChoices):
+        USER = "user", "User"
+        ASSISTANT = "assistant", "Assistant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    thread = models.ForeignKey(AskThread, on_delete=models.CASCADE, related_name="turns")
+    role = models.CharField(max_length=20, choices=Role.choices)
+    content = models.TextField()
+    citations = models.JSONField(default=list, blank=True)
+    provider_used = models.CharField(max_length=40, blank=True, default="")
+    model_name = models.CharField(max_length=120, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "ask_turns"
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"[{self.role}] {self.content[:50]}"

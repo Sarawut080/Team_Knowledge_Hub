@@ -1,7 +1,8 @@
-"""RAG Question-Answering Engine (Sync for LINE/JSON + Async SSE Generator for ASGI)."""
+"""RAG Question-Answering Engine (Multi-turn + Small-talk Fast Path + Async SSE Generator)."""
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import date
@@ -12,6 +13,20 @@ from apps.knowledge.services.ai_gateway import get_ai_gateway
 from apps.knowledge.services.search_backend import SearchHit, get_search_backend
 
 NOT_FOUND_MESSAGE = "ยังไม่พบข้อมูลเรื่องนี้ในระบบ"
+
+SMALL_TALK_REPLY = "สวัสดีครับ มีเรื่องงาน เอกสาร หรือข้อมูลในไดร์ฟส่วนไหนให้ช่วยค้นหาไหมครับ"
+THANKS_REPLY = "ยินดีครับ หากต้องการค้นหาเอกสารหรือสรุปงานเพิ่มเติม พิมพ์ถามได้เลยครับ"
+
+_GREETING_RE = re.compile(
+    r"^(?:สวัสดี(?:ครับ|ค่ะ|จ้า|นะ|ทุกคน)?|หวัดดี(?:ครับ|ค่ะ)?|ดี(?:ครับ|ค่ะ)|ทักทาย|"
+    r"hi|hello|hey|good\s*(?:morning|afternoon|evening)|ทดสอบ|test)[\s!?.ๆ]*$",
+    re.IGNORECASE,
+)
+_THANKS_RE = re.compile(
+    r"^(?:ขอบคุณ(?:ครับ|ค่ะ|มาก|นะครับ|นะคะ)?|ขอบใจ|โอเค(?:ครับ|ค่ะ)?|รับทราบ(?:ครับ|ค่ะ)?|"
+    r"ok|okay|thanks|thank\s*you)[\s!?.ๆ]*$",
+    re.IGNORECASE,
+)
 
 RAG_SYSTEM_PROMPT = (
     "คุณคือผู้ช่วยข้อมูลกลางของทีม ตอบคำถามเป็นภาษาไทยแบบกระชับ ตรงประเด็น (Verdict-first) "
@@ -27,6 +42,17 @@ class RAGResponse:
     citations: list[dict]
     provider_used: str
     model: str
+
+
+def _detect_small_talk(question: str) -> str | None:
+    clean = " ".join((question or "").strip().split())
+    if not clean or len(clean) > 40:
+        return None
+    if _GREETING_RE.match(clean):
+        return SMALL_TALK_REPLY
+    if _THANKS_RE.match(clean):
+        return THANKS_REPLY
+    return None
 
 
 def _format_citations(hits: list[SearchHit]) -> list[dict]:
@@ -52,7 +78,11 @@ def _format_citations(hits: list[SearchHit]) -> list[dict]:
     return citations
 
 
-def _build_messages(question: str, hits: list[SearchHit]) -> list[dict[str, str]]:
+def _build_messages(
+    question: str,
+    hits: list[SearchHit],
+    history: list[dict[str, str]] | None = None,
+) -> list[dict[str, str]]:
     context_blocks = []
     for idx, hit in enumerate(hits, start=1):
         updated = (
@@ -64,15 +94,22 @@ def _build_messages(question: str, hits: list[SearchHit]) -> list[dict[str, str]
             f"[{idx}] {hit.title} (ประเภท: {hit.source_type}, อัปเดต: {updated}, URL: {hit.source_url})\n"
             f"{hit.content}"
         )
+
+    messages: list[dict[str, str]] = [{"role": "system", "content": RAG_SYSTEM_PROMPT}]
+    if history:
+        for turn in history[-4:]:
+            role = turn.get("role")
+            content = (turn.get("content") or "").strip()
+            if role in {"user", "assistant"} and content:
+                messages.append({"role": role, "content": content[:800]})
+
     user_prompt = (
         "Context จากฐานข้อมูลองค์กร:\n\n"
         + "\n\n---\n\n".join(context_blocks)
         + f"\n\nคำถามของทีม: {question}"
     )
-    return [
-        {"role": "system", "content": RAG_SYSTEM_PROMPT},
-        {"role": "user", "content": user_prompt},
-    ]
+    messages.append({"role": "user", "content": user_prompt})
+    return messages
 
 
 def _extractive_fallback_answer(hits: list[SearchHit]) -> str:
@@ -102,7 +139,6 @@ def retrieve_hits(
         date_from=date_from,
         top_k=top_k * 2,
     )
-    # Deduplicate near-identical snippets (e.g., V4 vs V5 copies) to keep local prompts fast
     seen_prefixes: set[str] = set()
     unique_hits: list[SearchHit] = []
     for hit in raw_hits:
@@ -122,27 +158,27 @@ def ask_sync(
     source_filter: str | None = None,
     date_from: date | None = None,
     top_k: int = 5,
+    history: list[dict[str, str]] | None = None,
 ) -> RAGResponse:
     clean_q = (question or "").strip()
     if not clean_q:
+        return RAGResponse(answer=NOT_FOUND_MESSAGE, citations=[], provider_used="none", model="none")
+
+    small_talk = _detect_small_talk(clean_q)
+    if small_talk is not None:
         return RAGResponse(
-            answer=NOT_FOUND_MESSAGE,
+            answer=small_talk,
             citations=[],
-            provider_used="none",
-            model="none",
+            provider_used="small_talk",
+            model="assistant",
         )
 
     hits = retrieve_hits(clean_q, source_filter=source_filter, date_from=date_from, top_k=top_k)
     if not hits:
-        return RAGResponse(
-            answer=NOT_FOUND_MESSAGE,
-            citations=[],
-            provider_used="none",
-            model="none",
-        )
+        return RAGResponse(answer=NOT_FOUND_MESSAGE, citations=[], provider_used="none", model="none")
 
     citations = _format_citations(hits)
-    messages = _build_messages(clean_q, hits)
+    messages = _build_messages(clean_q, hits, history=history)
     gateway = get_ai_gateway()
     result = gateway.chat_complete(messages, slot="chat")
     answer = result.text or _extractive_fallback_answer(hits)
@@ -165,13 +201,31 @@ async def ask_stream_async(
     source_filter: str | None = None,
     date_from: date | None = None,
     top_k: int = 5,
+    history: list[dict[str, str]] | None = None,
+    thread_meta: dict | None = None,
+    on_complete=None,
 ) -> AsyncIterator[str]:
     """Async SSE generator safe for Django 5.2 ASGI StreamingHttpResponse."""
+    if thread_meta:
+        yield _sse("thread", thread_meta)
+
     clean_q = (question or "").strip()
     if not clean_q:
         yield _sse("meta", {"provider": "none", "model": "none"})
         yield _sse("token", {"text": NOT_FOUND_MESSAGE})
         yield _sse("citations", {"citations": []})
+        if on_complete:
+            await on_complete(NOT_FOUND_MESSAGE, [], "none", "none")
+        yield _sse("done", {"ok": True})
+        return
+
+    small_talk = _detect_small_talk(clean_q)
+    if small_talk is not None:
+        yield _sse("meta", {"provider": "small_talk", "model": "assistant"})
+        yield _sse("token", {"text": small_talk})
+        yield _sse("citations", {"citations": []})
+        if on_complete:
+            await on_complete(small_talk, [], "small_talk", "assistant")
         yield _sse("done", {"ok": True})
         return
 
@@ -185,24 +239,34 @@ async def ask_stream_async(
         yield _sse("meta", {"provider": "none", "model": "none"})
         yield _sse("token", {"text": NOT_FOUND_MESSAGE})
         yield _sse("citations", {"citations": []})
+        if on_complete:
+            await on_complete(NOT_FOUND_MESSAGE, [], "none", "none")
         yield _sse("done", {"ok": True})
         return
 
     citations = _format_citations(hits)
-    messages = _build_messages(clean_q, hits)
+    messages = _build_messages(clean_q, hits, history=history)
     gateway = get_ai_gateway()
 
-    emitted_tokens = False
+    provider_used = "none"
+    model_used = "none"
+    chunks_out: list[str] = []
+
     async for evt, val in gateway.stream_chat_complete(messages):
         if evt == "meta":
-            provider, _, model = val.partition(":")
-            yield _sse("meta", {"provider": provider, "model": model})
+            provider_used, _, model_used = val.partition(":")
+            yield _sse("meta", {"provider": provider_used, "model": model_used})
         elif evt == "token":
-            emitted_tokens = True
+            chunks_out.append(val)
             yield _sse("token", {"text": val})
 
-    if not emitted_tokens:
-        yield _sse("token", {"text": _extractive_fallback_answer(hits)})
+    if not chunks_out:
+        fallback_text = _extractive_fallback_answer(hits)
+        chunks_out.append(fallback_text)
+        yield _sse("token", {"text": fallback_text})
 
+    full_answer = "".join(chunks_out)
     yield _sse("citations", {"citations": citations})
+    if on_complete:
+        await on_complete(full_answer, citations, provider_used, model_used)
     yield _sse("done", {"ok": True})

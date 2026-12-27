@@ -1,10 +1,16 @@
 {% load static hub_icons %}
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Team Knowledge Hub{% endblock %}</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem("team_hub_theme");
+      document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -16,53 +22,81 @@
 
     <aside id="hub-sidebar" class="hub-sidebar" aria-label="แถบนำทางหลัก">
       <div class="hub-brand">
-        <a href="/chat/general/" class="hub-brand-title">
+        <a href="/ask/" class="hub-brand-title">
           <span class="hub-brand-mark">{% lucide_icon "sparkles" size=16 %}</span>
           <span>Team Hub</span>
         </a>
       </div>
 
-      <nav class="hub-nav" aria-label="เมนูหลัก">
-        <a href="/chat/general/" class="hub-nav-link {% if active_nav == 'chat' %}is-active{% endif %}">
-          {% lucide_icon "message-square" size=18 %}
-          <span>แชททีม</span>
+      <div class="hub-new-chat-wrap">
+        <a href="/ask/" class="hub-new-chat-btn">
+          {% lucide_icon "square-pen" size=16 %}
+          <span>แชท AI ใหม่</span>
         </a>
+      </div>
+
+      <nav class="hub-nav" aria-label="เมนูหลัก">
         <a href="/ask/" class="hub-nav-link {% if active_nav == 'ask' %}is-active{% endif %}">
-          {% lucide_icon "sparkles" size=18 %}
+          {% lucide_icon "sparkles" size=17 %}
           <span>ถาม AI</span>
         </a>
+        <a href="/chat/general/" class="hub-nav-link {% if active_nav == 'chat' %}is-active{% endif %}">
+          {% lucide_icon "message-square" size=17 %}
+          <span>แชททีม</span>
+        </a>
         <a href="/digest/" class="hub-nav-link {% if active_nav == 'digest' %}is-active{% endif %}">
-          {% lucide_icon "calendar-days" size=18 %}
+          {% lucide_icon "calendar-days" size=17 %}
           <span>สรุปรายวัน</span>
         </a>
         <a href="/connections/" class="hub-nav-link {% if active_nav == 'connections' %}is-active{% endif %}">
-          {% lucide_icon "database" size=18 %}
+          {% lucide_icon "database" size=17 %}
           <span>แหล่งข้อมูล</span>
         </a>
       </nav>
 
-      <div class="hub-section-label">
-        <span>ห้องแชท</span>
-        <button type="button" id="open-new-channel-btn" class="icon-btn" style="width:28px;height:28px;" aria-label="สร้างห้องแชทใหม่">
-          {% lucide_icon "plus" size=15 %}
-        </button>
-      </div>
+      <div class="hub-sidebar-scroll">
+        <div class="hub-section-label">
+          <span>ล่าสุด</span>
+        </div>
+        <div id="sidebar-thread-list" class="hub-list-group">
+          {% for th in sidebar_ask_threads %}
+            <div class="hub-thread-row {% if active_thread and active_thread.id == th.id %}is-active{% endif %}" data-thread-row="{{ th.id }}">
+              <a href="/ask/?thread={{ th.id }}" class="hub-thread-link" title="{{ th.title }}">{{ th.title }}</a>
+              <button type="button" class="hub-thread-del" data-delete-thread="{{ th.id }}" aria-label="ลบประวัติแชทนี้">
+                {% lucide_icon "trash-2" size=14 %}
+              </button>
+            </div>
+          {% empty %}
+            <span id="sidebar-thread-empty" style="padding:4px 12px;font-size:12.5px;color:var(--ink-muted);">ยังไม่มีประวัติแชท</span>
+          {% endfor %}
+        </div>
 
-      <div class="hub-channel-list">
-        {% for ch in sidebar_channels %}
-          <a href="{% url 'chat_room' slug=ch.slug %}" class="hub-channel-link {% if channel and channel.slug == ch.slug %}is-active{% endif %}">
-            {% lucide_icon "hash" size=15 %}
-            <span>{{ ch.name }}</span>
-          </a>
-        {% empty %}
-          <span style="padding:6px 12px;font-size:13px;color:var(--ink-muted);">ยังไม่มีห้อง</span>
-        {% endfor %}
+        <div class="hub-section-label" style="margin-top:6px;">
+          <span>ห้องแชท</span>
+          <button type="button" id="open-new-channel-btn" class="icon-btn" style="width:26px;height:26px;" aria-label="สร้างห้องแชทใหม่">
+            {% lucide_icon "plus" size=14 %}
+          </button>
+        </div>
+        <div class="hub-list-group">
+          {% for ch in sidebar_channels %}
+            <a href="{% url 'chat_room' slug=ch.slug %}" class="hub-channel-link {% if channel and channel.slug == ch.slug %}is-active{% endif %}">
+              {% lucide_icon "hash" size=14 %}
+              <span>{{ ch.name }}</span>
+            </a>
+          {% empty %}
+            <span style="padding:4px 12px;font-size:12.5px;color:var(--ink-muted);">ยังไม่มีห้อง</span>
+          {% endfor %}
+        </div>
       </div>
 
       <div class="hub-sidebar-footer">
         <button type="button" id="sidebar-user-btn" class="hub-user-btn" aria-label="เปลี่ยนชื่อเล่น">
-          <span class="hub-user-avatar">{% lucide_icon "user" size=15 %}</span>
+          <span class="hub-user-avatar">{% lucide_icon "user" size=14 %}</span>
           <span id="sidebar-nickname-label" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">ตั้งชื่อเล่น</span>
+        </button>
+        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" aria-label="สลับโหมดสว่างหรือมืด" title="สลับโหมดสี">
+          <span class="icon-sun">{% lucide_icon "sun" size=16 %}</span>
+          <span class="icon-moon">{% lucide_icon "moon" size=16 %}</span>
         </button>
       </div>
     </aside>

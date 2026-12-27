@@ -95,13 +95,26 @@ def _extract_xlsx(path: Path) -> str:
     try:
         for sheet_name in wb.sheetnames:
             ws = wb[sheet_name]
-            rows: list[str] = []
+            raw_rows: list[list[str]] = []
             for row in ws.iter_rows(values_only=True, max_row=500):
                 vals = ["" if v is None else str(v).strip() for v in row]
                 if any(vals):
-                    rows.append("| " + " | ".join(vals) + " |")
-            if rows:
-                parts.append(f"### Sheet: {sheet_name}\n" + "\n".join(rows))
+                    raw_rows.append(vals)
+            if not raw_rows:
+                continue
+            max_cols = max(len(r) for r in raw_rows)
+            non_empty_cols = [
+                col_idx
+                for col_idx in range(max_cols)
+                if any(col_idx < len(r) and r[col_idx] for r in raw_rows)
+            ]
+            if not non_empty_cols:
+                continue
+            md_rows = [
+                "| " + " | ".join(r[c] if c < len(r) else "" for c in non_empty_cols) + " |"
+                for r in raw_rows
+            ]
+            parts.append(f"### Sheet: {sheet_name}\n" + "\n".join(md_rows))
     finally:
         wb.close()
     return "\n\n".join(parts).strip()

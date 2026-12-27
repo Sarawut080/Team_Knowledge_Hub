@@ -4,68 +4,110 @@
 {% block title %}ถาม AI — Team Knowledge Hub{% endblock %}
 
 {% block content %}
-<header class="hub-topbar">
+<header class="hub-topbar is-borderless">
   <div class="hub-topbar-left">
     <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="เปิดเมนู">
       {% lucide_icon "menu" size=20 %}
     </button>
-    {% lucide_icon "sparkles" size=18 %}
-    <h1 class="hub-page-title">ถาม AI</h1>
+    <h1 class="hub-page-title">{% if active_thread %}{{ active_thread.title }}{% else %}ถาม AI{% endif %}</h1>
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
     {% if ai_status.local_ai_online %}
-      <span class="badge badge-success">{% lucide_icon "cpu" size=13 %} Local AI พร้อมใช้งาน</span>
+      <span class="badge badge-success">{% lucide_icon "cpu" size=13 %} พร้อมใช้งาน</span>
     {% else %}
-      <span class="badge badge-neutral">{% lucide_icon "cloud" size=13 %} {{ ai_status.active_chat_model }}</span>
+      <span class="badge badge-neutral">{% lucide_icon "cloud" size=13 %} โหมดค้นเอกสารตรง</span>
     {% endif %}
   </div>
 </header>
 
-<div class="hub-scroll-body">
-  <div class="ask-container">
-    <form id="ask-form" class="card" style="display:flex;flex-direction:column;gap:12px;">
-      <label for="ask-input" style="font-size:14px;font-weight:600;">ค้นหาคำตอบจากไฟล์ แชท และงานของทีม</label>
-      <div style="display:flex;gap:8px;">
-        <input type="text" id="ask-input" class="input" placeholder="ถามเรื่องงาน เอกสาร หรือมติประชุม..." autocomplete="off" required>
-        <button type="submit" id="ask-submit-btn" class="btn btn-primary">
-          {% lucide_icon "search" size=16 %}
-          <span>ถาม</span>
-        </button>
-        <button type="button" id="ask-stop-btn" class="btn btn-danger" style="display:none;">
-          {% lucide_icon "square" size=14 %}
-          <span>หยุด</span>
-        </button>
-      </div>
+<div id="ask-workspace"
+     class="ask-workspace {% if active_turns %}has-messages{% else %}is-empty{% endif %}"
+     data-thread-id="{% if active_thread %}{{ active_thread.id }}{% endif %}">
 
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-        <div class="chip-row" role="group" aria-label="ตัวกรองแหล่งข้อมูล">
-          <button type="button" class="filter-pill is-active" data-source="">ทั้งหมด</button>
-          <button type="button" class="filter-pill" data-source="file">ไฟล์เอกสาร</button>
-          <button type="button" class="filter-pill" data-source="clickup">ClickUp</button>
-          <button type="button" class="filter-pill" data-source="digest">สรุปรายวัน</button>
-        </div>
-        <span id="ask-status" style="font-size:13px;color:var(--ink-secondary);"></span>
-      </div>
-    </form>
+  <div class="ask-hero">
+    <h2 class="ask-hero-title">ฉันจะช่วยหาข้อมูลอะไรให้ทีมได้บ้าง</h2>
+  </div>
 
-    <div class="chip-row" aria-label="ตัวอย่างคำถาม">
-      {% for prompt in starter_prompts %}
-        <button type="button" class="prompt-chip" data-prompt="{{ prompt }}">{{ prompt }}</button>
+  <section id="ask-thread" class="ask-thread" aria-label="บทสนทนากับ AI">
+    <div id="ask-thread-inner" class="ask-thread-inner">
+      {% for turn in active_turns %}
+        {% if turn.role == 'user' %}
+          <div class="ask-turn-user">
+            <div class="ask-bubble-user">{{ turn.content }}</div>
+          </div>
+        {% else %}
+          <div class="ask-turn-ai">
+            <div class="ask-ai-avatar">{% lucide_icon "sparkles" size=15 %}</div>
+            <div class="ask-ai-content">
+              <div class="prose" data-raw-md="{{ turn.content }}">{{ turn.content|linebreaksbr }}</div>
+              {% if turn.citations %}
+                <details class="citation-details">
+                  <summary class="citation-summary">
+                    {% lucide_icon "book-open" size=13 %}
+                    <span>แหล่งอ้างอิง ({{ turn.citations|length }})</span>
+                    {% lucide_icon "chevron-down" size=13 %}
+                  </summary>
+                  <div class="citation-list">
+                    {% for c in turn.citations %}
+                      <div class="citation-card">
+                        <div class="citation-head">
+                          <span>[{{ c.index }}] {{ c.title }}</span>
+                          <span style="display:flex;align-items:center;gap:8px;font-weight:400;color:var(--ink-muted);font-size:12px;">
+                            <span>อัปเดต {{ c.updated_at }}</span>
+                            {% if c.source_url %}
+                              <a href="{{ c.source_url }}" target="_blank" rel="noopener" style="color:var(--accent-ink);text-decoration:none;">เปิดต้นฉบับ</a>
+                            {% endif %}
+                          </span>
+                        </div>
+                        <p class="citation-snippet">{{ c.snippet }}</p>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% endif %}
+            </div>
+          </div>
+        {% endif %}
       {% endfor %}
     </div>
+  </section>
 
-    <section id="ask-result-card" class="card" style="display:none;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <span style="font-size:13px;font-weight:600;color:var(--ink-secondary);">คำตอบ</span>
-        <span id="ask-provider-badge" class="badge badge-neutral"></span>
-      </div>
-      <div id="ask-answer-body" class="prose" style="font-size:15px;"></div>
+  <div class="ask-composer-dock">
+    <form id="ask-form" class="ask-composer-box">
+      <div id="ask-file-preview" style="display:none;align-items:center;gap:8px;margin-bottom:8px;"></div>
+      <textarea id="ask-input" class="ask-textarea" rows="2" placeholder="ถามเรื่องงาน เอกสาร หรือมติประชุม..." autocomplete="off"></textarea>
 
-      <div id="ask-citations-wrap" style="display:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">
-        <h2 style="margin:0 0 10px;font-size:13px;font-weight:600;color:var(--ink-secondary);">แหล่งอ้างอิง</h2>
-        <div id="ask-citations-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div class="ask-composer-bar">
+        <div class="ask-bar-left">
+          <input type="file" id="ask-file-input" style="display:none;" aria-label="แนบไฟล์ถาม AI">
+          <button type="button" id="ask-attach-btn" class="composer-circle-btn" title="แนบไฟล์ถามทันที" aria-label="แนบไฟล์">
+            {% lucide_icon "plus" size=18 %}
+          </button>
+          <select id="ask-source-select" class="source-select-pill" aria-label="เลือกแหล่งข้อมูล">
+            <option value="">ทุกแหล่งข้อมูล</option>
+            <option value="file">ไฟล์เอกสาร</option>
+            <option value="clickup">ClickUp</option>
+            <option value="digest">สรุปรายวัน</option>
+          </select>
+          <span id="ask-status" style="font-size:12.5px;color:var(--ink-muted);"></span>
+        </div>
+
+        <div class="ask-bar-right">
+          <button type="submit" id="ask-submit-btn" class="composer-send-btn" aria-label="ส่งคำถาม">
+            {% lucide_icon "arrow-up" size=17 %}
+          </button>
+          <button type="button" id="ask-stop-btn" class="composer-stop-btn" aria-label="หยุดการตอบ">
+            {% lucide_icon "square" size=13 %}
+          </button>
+        </div>
       </div>
-    </section>
+    </form>
+  </div>
+
+  <div class="ask-starter-wrap" aria-label="ตัวอย่างคำถาม">
+    {% for prompt in starter_prompts %}
+      <button type="button" class="prompt-chip" data-prompt="{{ prompt }}">{{ prompt }}</button>
+    {% endfor %}
   </div>
 </div>
 {% endblock %}

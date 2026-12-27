@@ -150,3 +150,76 @@ def test_build_daily_digest_and_process_pending_files(tmp_path):
     call_command("process_pending_files")
     asset.refresh_from_db()
     assert asset.extracted_status == FileAsset.ExtractedStatus.INDEXED
+
+
+def test_greeting_skips_citations():
+    KnowledgeChunk.objects.create(
+        source_type=KnowledgeChunk.SourceType.FILE,
+        ref_id=uuid.uuid4(),
+        title="ใบเสนอราคา.pdf",
+        content="รายละเอียดใบเสนอราคาอุปกรณ์อิเล็กทรอนิกส์",
+        source_url="/api/files/9999/",
+        embedding_model="gemini-embedding-001",
+        embedding_json=deterministic_hash_embedding("รายละเอียดใบเสนอราคา"),
+    )
+    res = ask_sync("สวัสดี")
+    assert res.provider_used == "small_talk"
+    assert res.citations == []
+    assert "สวัสดี" in res.answer
+
+
+def test_ask_thread_persistence_and_crud(client, api_headers):
+    from apps.knowledge.models import AskThread
+
+    r1 = client.post(
+        "/api/rag/ask/",
+        data={"question": "สวัสดีครับ", "stream": False, "sender_name": "ต้น"},
+        content_type="application/json",
+        **api_headers,
+    )
+    assert r1.status_code == 200
+    data1 = r1.json()
+    thread_id = data1["thread_id"]
+    assert data1["citations"] == []
+
+    # Follow-up in same thread
+    r2 = client.post(
+        "/api/rag/ask/",
+        data={"question": "ขอบคุณครับ", "thread_id": thread_id, "stream": False},
+        content_type="application/json",
+        **api_headers,
+    )
+    assert r2.status_code == 200
+    assert r2.json()["thread_id"] == thread_id
+
+    list_resp = client.get("/api/rag/threads/", **api_headers)
+    assert list_resp.status_code == 200
+    assert any(t["id"] == thread_id for t in list_resp.json())
+
+    detail = client.get(f"/api/rag/threads/{thread_id}/", **api_headers)
+    assert detail.status_code == 200
+    assert len(detail.json()["turns"]) == 4
+
+    del_resp = client.delete(f"/api/rag/threads/{thread_id}/", **api_headers)
+    assert del_resp.status_code == 200
+    assert not AskThread.objects.filter(id=thread_id).exists()
+
+
+def test_extract_xlsx_drops_empty_columns(tmp_path):
+    import openpyxl
+
+    from apps.knowledge.services.extractors import extract_text_from_file
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Budget"
+    ws.append(["รายการ", None, None, "งบประมาณ", None, None, None])
+    ws.append(["ระบบขยะ", None, None, "150000", None, None, None])
+    xlsx_path = tmp_path / "budget.xlsx"
+    wb.save(xlsx_path)
+
+    text, status = extract_text_from_file(xlsx_path, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "budget.xlsx")
+    assert status == "indexed"
+    assert text is not None
+    assert "||||" not in text
+    assert "| รายการ | งบประมาณ |" in text

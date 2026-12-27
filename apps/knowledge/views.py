@@ -8,7 +8,7 @@ import markdown
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
-from apps.knowledge.models import DailyDigest, KnowledgeChunk
+from apps.knowledge.models import AskThread, DailyDigest, KnowledgeChunk
 from apps.knowledge.services.ai_gateway import get_ai_gateway
 
 ALLOWED_MD_TAGS = [
@@ -47,10 +47,21 @@ def ask_page(request: HttpRequest) -> HttpResponse:
     ai_status = gateway.get_status()
     chunk_count = KnowledgeChunk.objects.count()
     starter_prompts = [
-        "สรุปไฟล์และเอกสารล่าสุดที่อัปโหลดในทีม",
+        "สรุประบบบริหารการจัดเก็บขยะ เทศบาลท่าโพธิ์",
         "มีงานหรือมติอะไรบ้างจากสรุปรายวันล่าสุด",
         "ค้นหาเอกสารสเปกหรือแผนงานที่เกี่ยวข้อง",
     ]
+    active_thread = None
+    active_turns = []
+    thread_id = (request.GET.get("thread") or "").strip()
+    if thread_id:
+        try:
+            active_thread = AskThread.objects.filter(id=thread_id).first()
+            if active_thread:
+                active_turns = list(active_thread.turns.all())
+        except Exception:
+            active_thread = None
+
     return render(
         request,
         "knowledge/ask.html",
@@ -58,6 +69,8 @@ def ask_page(request: HttpRequest) -> HttpResponse:
             "ai_status": ai_status,
             "chunk_count": chunk_count,
             "starter_prompts": starter_prompts,
+            "active_thread": active_thread,
+            "active_turns": active_turns,
         },
     )
 

@@ -1,6 +1,7 @@
-/* Nickname persistence & mobile sidebar drawer */
+/* Nickname persistence, Dark/Light theme toggle, thread delete & mobile sidebar drawer */
 (function () {
   const STORAGE_KEY = "team_hub_nickname";
+  const THEME_KEY = "team_hub_theme";
 
   function getNickname() {
     return (localStorage.getItem(STORAGE_KEY) || "").trim();
@@ -37,11 +38,19 @@
     if (modal) modal.classList.remove("is-open");
   }
 
+  function toggleTheme() {
+    const current = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+    const next = current === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem(THEME_KEY, next);
+  }
+
   window.TeamHub = {
     getNickname,
     setNickname,
     openNicknameModal,
     closeNicknameModal,
+    toggleTheme,
   };
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -49,6 +58,9 @@
 
     const userBtn = document.getElementById("sidebar-user-btn");
     if (userBtn) userBtn.addEventListener("click", openNicknameModal);
+
+    const themeBtn = document.getElementById("theme-toggle-btn");
+    if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
 
     const form = document.getElementById("nickname-form");
     if (form) {
@@ -65,10 +77,32 @@
     const closeBtn = document.getElementById("nickname-cancel-btn");
     if (closeBtn) closeBtn.addEventListener("click", closeNicknameModal);
 
-    // First visit prompt (non-blocking if already set)
     if (!getNickname()) {
       openNicknameModal();
     }
+
+    // Sidebar AI thread delete
+    document.addEventListener("click", async function (e) {
+      const btn = e.target.closest("[data-delete-thread]");
+      if (!btn) return;
+      e.preventDefault();
+      const threadId = btn.dataset.deleteThread;
+      try {
+        const resp = await fetch(`/api/rag/threads/${encodeURIComponent(threadId)}/`, {
+          method: "DELETE",
+        });
+        if (resp.ok) {
+          const row = document.querySelector(`[data-thread-row="${threadId}"]`);
+          if (row) row.remove();
+          const urlParams = new URLSearchParams(window.location.search);
+          if (urlParams.get("thread") === threadId) {
+            window.location.href = "/ask/";
+          }
+        }
+      } catch {
+        // ignore network error
+      }
+    });
 
     // Mobile sidebar toggle
     const menuBtn = document.getElementById("mobile-menu-btn");
