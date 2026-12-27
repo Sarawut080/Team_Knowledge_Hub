@@ -223,3 +223,23 @@ def test_extract_xlsx_drops_empty_columns(tmp_path):
     assert text is not None
     assert "||||" not in text
     assert "| รายการ | งบประมาณ |" in text
+
+
+def test_rag_searches_live_undigested_team_chat():
+    ch = Channel.objects.create(name="general", slug="general")
+    ChatMessage.objects.create(channel=ch, sender_name="TLE", content="กาเหว่า", is_digested=False)
+
+    # Direct keyword search hits live team chat immediately
+    res_kw = ask_sync("กาเหว่า")
+    assert res_kw.citations
+    assert res_kw.citations[0]["source_url"] == "/chat/general/"
+    assert "กาเหว่า" in res_kw.citations[0]["snippet"]
+
+    # Overview question about team chat includes recent transcript
+    res_recap = ask_sync("ในแชททีมคุยอะไรกันวันนี้")
+    assert any(c["source_url"] == "/chat/general/" for c in res_recap.citations)
+
+    # Explicit source_filter="chat" returns only live chat citations
+    res_filter = ask_sync("มีอะไรบ้าง", source_filter="chat")
+    assert res_filter.citations
+    assert all(c["source_type"] == "chat" for c in res_filter.citations)

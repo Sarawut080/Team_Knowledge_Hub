@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import json
 import re
+from collections import defaultdict
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import date
 
 from asgiref.sync import sync_to_async
+from django.db.models import Q
 
+from apps.chat.models import ChatMessage
 from apps.knowledge.services.ai_gateway import get_ai_gateway
 from apps.knowledge.services.search_backend import SearchHit, get_search_backend
 
@@ -120,6 +123,100 @@ def _extractive_fallback_answer(hits: list[SearchHit]) -> str:
     return "\n".join(lines)
 
 
+_CHAT_RECAP_CUES = (
+    "แชท",
+    "คุยอะไร",
+    "ข้อความล่าสุด",
+    "ห้องแชท",
+    "general",
+    "announcements",
+    "chat",
+    "ใครพิมพ์",
+    "ส่งอะไร",
+)
+
+
+def _search_live_team_chat(
+    question: str,
+    *,
+    date_from: date | None = None,
+    force_recent: bool = False,
+    limit: int = 5,
+) -> list[SearchHit]:
+    """Search live undigested ChatMessages in real time (before 02:00 AM Daily Digest)."""
+    qs = ChatMessage.objects.filter(is_digested=False).select_related("channel", "file_asset")
+    if date_from:
+        qs = qs.filter(created_at__date__gte=date_from)
+
+    clean_q = (question or "").strip()
+    lower_q = clean_q.lower()
+    hits: list[SearchHit] = []
+    matched_ids: set = set()
+
+    # 1. Direct keyword / sender / channel match on live messages
+    if clean_q:
+        tokens = [t for t in re.split(r"\s+", clean_q) if len(t) >= 2][:6]
+        q_filter = (
+            Q(content__icontains=clean_q)
+            | Q(sender_name__icontains=clean_q)
+            | Q(channel__name__icontains=clean_q)
+            | Q(channel__slug__icontains=clean_q)
+        )
+        for tok in tokens:
+            q_filter |= Q(content__icontains=tok) | Q(sender_name__icontains=tok)
+
+        for msg in qs.filter(q_filter).order_by("-created_at")[:limit]:
+            matched_ids.add(msg.id)
+            ts = msg.created_at.strftime("%Y-%m-%d %H:%M")
+            body = f"[{ts}] {msg.sender_name} ใน #{msg.channel.slug}: {msg.content}"
+            if msg.file_asset:
+                body += f" (แนบไฟล์: {msg.file_asset.original_name})"
+            hits.append(
+                SearchHit(
+                    id=f"chat-{msg.id}",
+                    source_type="chat",
+                    ref_id=str(msg.id),
+                    title=f"แชททีม #{msg.channel.slug} ({msg.sender_name})",
+                    content=body,
+                    source_url=f"/chat/{msg.channel.slug}/",
+                    updated_at=msg.created_at,
+                    score=0.95,
+                )
+            )
+
+    # 2. Recap / overview transcript when asking about team chat or filtering by chat
+    wants_recap = force_recent or any(cue in lower_q for cue in _CHAT_RECAP_CUES)
+    if wants_recap:
+        recent_msgs = list(qs.order_by("-created_at")[:25])
+        if recent_msgs:
+            by_channel: dict[str, list[ChatMessage]] = defaultdict(list)
+            for msg in reversed(recent_msgs):
+                by_channel[msg.channel.slug].append(msg)
+            for slug, msgs in by_channel.items():
+                lines = []
+                for m in msgs:
+                    ts = m.created_at.strftime("%H:%M")
+                    line = f"[{ts}] {m.sender_name}: {m.content}"
+                    if m.file_asset:
+                        line += f" (แนบไฟล์: {m.file_asset.original_name})"
+                    lines.append(line)
+                latest = msgs[-1]
+                hits.append(
+                    SearchHit(
+                        id=f"chat-recap-{slug}",
+                        source_type="chat",
+                        ref_id=str(latest.channel_id),
+                        title=f"ข้อความล่าสุดในห้อง #{slug}",
+                        content="\n".join(lines),
+                        source_url=f"/chat/{slug}/",
+                        updated_at=latest.created_at,
+                        score=0.90,
+                    )
+                )
+
+    return hits[:limit]
+
+
 def retrieve_hits(
     question: str,
     *,
@@ -127,6 +224,23 @@ def retrieve_hits(
     date_from: date | None = None,
     top_k: int = 5,
 ) -> list[SearchHit]:
+    if source_filter == "chat":
+        return _search_live_team_chat(
+            question,
+            date_from=date_from,
+            force_recent=True,
+            limit=top_k,
+        )
+
+    live_chat_hits: list[SearchHit] = []
+    if not source_filter:
+        live_chat_hits = _search_live_team_chat(
+            question,
+            date_from=date_from,
+            force_recent=False,
+            limit=3,
+        )
+
     gateway = get_ai_gateway()
     vectors = gateway.embed_texts([question])
     query_vec = vectors[0] if vectors else None
@@ -139,9 +253,11 @@ def retrieve_hits(
         date_from=date_from,
         top_k=top_k * 2,
     )
+
+    combined = sorted(live_chat_hits + raw_hits, key=lambda h: h.score, reverse=True)
     seen_prefixes: set[str] = set()
     unique_hits: list[SearchHit] = []
-    for hit in raw_hits:
+    for hit in combined:
         key = " ".join(hit.content.split())[:140]
         if key in seen_prefixes:
             continue
