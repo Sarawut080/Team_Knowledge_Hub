@@ -1,0 +1,31 @@
+{% load static hub_icons %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>รหัสผ่านทีม — Team Knowledge Hub</title>
+  <link rel="stylesheet" href="{% static 'css/hub.css' %}">
+</head>
+<body style="display:flex;align-items:center;justify-content:center;padding:16px;">
+  <div class="card" style="width:100%;max-width:380px;padding:24px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+      <span class="hub-brand-mark">{% lucide_icon "shield-check" size=16 %}</span>
+      <h1 style="margin:0;font-size:17px;font-weight:600;">เข้าใช้งาน Team Hub</h1>
+    </div>
+    <p style="margin:0 0 14px;font-size:13px;color:var(--ink-secondary);">กรอกรหัสผ่านกลางของทีมเพื่อเข้าใช้งาน</p>
+    {% if error %}
+      <div class="badge badge-danger" style="margin-bottom:12px;width:100%;justify-content:flex-start;padding:8px 10px;border-radius:8px;">
+        {% lucide_icon "alert-circle" size=15 %}
+        <span>{{ error }}</span>
+      </div>
+    {% endif %}
+    <form method="post" style="display:flex;flex-direction:column;gap:12px;">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <input type="password" name="passcode" class="input" placeholder="รหัสผ่านทีม" autofocus required>
+      <button type="submit" class="btn btn-primary">เข้าสู่ระบบ</button>
+    </form>
+  </div>
+</body>
+</html>

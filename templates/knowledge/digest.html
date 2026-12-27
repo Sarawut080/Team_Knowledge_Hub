@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load hub_icons %}
+
+{% block title %}สรุปรายวัน — Team Knowledge Hub{% endblock %}
+
+{% block content %}
+<header class="hub-topbar">
+  <div class="hub-topbar-left">
+    <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="เปิดเมนู">
+      {% lucide_icon "menu" size=20 %}
+    </button>
+    {% lucide_icon "calendar-days" size=18 %}
+    <h1 class="hub-page-title">สรุปรายวัน</h1>
+  </div>
+</header>
+
+<div class="hub-scroll-body">
+  <div class="ask-container">
+    <form method="get" class="card" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+      <input type="date" name="date" value="{{ selected_date }}" class="input" style="width:auto;min-width:170px;" aria-label="เลือกวันที่">
+      <select name="source" class="select" style="width:auto;min-width:160px;" aria-label="เลือกแหล่งข้อมูล">
+        <option value="">ทุกแหล่งข้อมูล</option>
+        <option value="web_chat" {% if selected_source == 'web_chat' %}selected{% endif %}>แชททีมบนเว็บ</option>
+        <option value="discord" {% if selected_source == 'discord' %}selected{% endif %}>Discord</option>
+        <option value="clickup" {% if selected_source == 'clickup' %}selected{% endif %}>ClickUp</option>
+        <option value="line_group" {% if selected_source == 'line_group' %}selected{% endif %}>LINE</option>
+      </select>
+      <button type="submit" class="btn btn-primary">กรอง</button>
+      {% if selected_date or selected_source %}
+        <a href="{% url 'digest_page' %}" class="btn btn-secondary">ล้างตัวกรอง</a>
+      {% endif %}
+    </form>
+
+    {% for item in digests %}
+      <article class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="badge badge-accent">{{ item.obj.source }}</span>
+            <strong style="font-size:15px;">{{ item.obj.scope_name }}</strong>
+          </div>
+          <time style="font-size:13px;color:var(--ink-muted);">{{ item.obj.digest_date|date:"Y-m-d" }}</time>
+        </div>
+        <div class="prose">{{ item.html|safe }}</div>
+        {% if item.obj.action_items %}
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle);">
+            <strong style="font-size:13px;color:var(--ink-secondary);">งานที่ต้องติดตาม</strong>
+            <ul style="margin:6px 0 0;padding-left:18px;font-size:14px;">
+              {% for act in item.obj.action_items %}
+                <li>{{ act.task }}{% if act.owner %} — <span style="color:var(--ink-secondary);">{{ act.owner }}</span>{% endif %}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      </article>
+    {% empty %}
+      <div class="card" style="text-align:center;color:var(--ink-muted);padding:32px 16px;">
+        ยังไม่มีสรุปรายวันในวันที่เลือก ระบบจะสร้างอัตโนมัติทุกคืนเวลา 02:00 น.
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

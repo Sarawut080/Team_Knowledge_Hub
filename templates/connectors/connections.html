@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load hub_icons %}
+
+{% block title %}แหล่งข้อมูล — Team Knowledge Hub{% endblock %}
+
+{% block content %}
+<header class="hub-topbar">
+  <div class="hub-topbar-left">
+    <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="เปิดเมนู">
+      {% lucide_icon "menu" size=20 %}
+    </button>
+    {% lucide_icon "database" size=18 %}
+    <h1 class="hub-page-title">แหล่งข้อมูล</h1>
+  </div>
+</header>
+
+<div class="hub-scroll-body">
+  <div class="ask-container">
+    <section class="card">
+      <h2 style="margin:0 0 12px;font-size:15px;font-weight:600;">สถานะการเชื่อมต่อ</h2>
+      <div class="hub-table-wrap">
+        <table class="hub-table">
+          <thead>
+            <tr>
+              <th>ระบบ</th>
+              <th>รายละเอียด</th>
+              <th>สถานะ</th>
+              <th>ซิงค์ล่าสุด</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for src in sources %}
+              <tr>
+                <td style="font-weight:600;">{{ src.label }}</td>
+                <td style="color:var(--ink-secondary);">{{ src.desc }}</td>
+                <td>
+                  {% if src.cursor and src.cursor.last_status == 'ok' %}
+                    <span class="badge badge-success">{% lucide_icon "check-circle-2" size=13 %} ปกติ</span>
+                  {% elif src.cursor and src.cursor.last_status == 'error' %}
+                    <span class="badge badge-danger">{% lucide_icon "alert-circle" size=13 %} ผิดพลาด</span>
+                  {% elif src.configured %}
+                    <span class="badge badge-accent">{% lucide_icon "clock" size=13 %} พร้อมซิงค์</span>
+                  {% else %}
+                    <span class="badge badge-neutral">ยังไม่ตั้งค่า</span>
+                  {% endif %}
+                </td>
+                <td style="color:var(--ink-muted);font-size:13px;">
+                  {% if src.cursor and src.cursor.last_run_at %}
+                    {{ src.cursor.last_run_at|date:"Y-m-d H:i" }}
+                  {% else %}
+                    -
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+        {% lucide_icon "folder" size=18 %}
+        <h2 style="margin:0;font-size:15px;font-weight:600;">แชร์โฟลเดอร์ Google Drive เข้าระบบ</h2>
+      </div>
+      <ol style="margin:0 0 12px;padding-left:20px;font-size:14px;color:var(--ink-secondary);">
+        <li>เปิดโฟลเดอร์งานใน Google Drive ของคุณแล้วกดปุ่ม <strong>Share</strong></li>
+        <li>วางอีเมลด้านล่างและเลือกสิทธิ์ <strong>Viewer</strong></li>
+        <li>กดส่งครั้งเดียว ระบบจะซิงค์ไฟล์ใหม่และไฟล์ที่แก้ให้อัตโนมัติทุกวัน</li>
+      </ol>
+      {% if gdrive_sa_email %}
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <code id="gdrive-email-code" style="padding:8px 12px;background:var(--bg-subtle);border-radius:8px;font-size:13px;">{{ gdrive_sa_email }}</code>
+          <button type="button" id="copy-gdrive-btn" class="btn btn-secondary">
+            {% lucide_icon "copy" size=15 %}
+            <span>คัดลอก</span>
+          </button>
+        </div>
+      {% else %}
+        <p style="margin:0;font-size:13px;color:var(--ink-muted);">ผู้ดูแลระบบยังไม่ได้ตั้งค่าอีเมลสำหรับแชร์โฟลเดอร์ Google Drive</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const copyBtn = document.getElementById("copy-gdrive-btn");
+  const emailCode = document.getElementById("gdrive-email-code");
+  if (copyBtn && emailCode) {
+    copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(emailCode.textContent.trim());
+      copyBtn.querySelector("span").textContent = "คัดลอกแล้ว";
+      setTimeout(() => { copyBtn.querySelector("span").textContent = "คัดลอก"; }, 2000);
+    });
+  }
+</script>
+{% endblock %}

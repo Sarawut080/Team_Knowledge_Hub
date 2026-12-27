@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load static hub_icons %}
+
+{% block title %}#{{ channel.name }} — Team Knowledge Hub{% endblock %}
+
+{% block content %}
+<div id="chat-root" data-channel-slug="{{ channel.slug }}" style="display:flex;flex-direction:column;height:100%;">
+  <header class="hub-topbar">
+    <div class="hub-topbar-left">
+      <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="เปิดเมนู">
+        {% lucide_icon "menu" size=20 %}
+      </button>
+      {% lucide_icon "hash" size=18 css_class="text-muted" %}
+      <h1 class="hub-page-title">{{ channel.name }}</h1>
+      {% if channel.description %}
+        <span class="hub-page-sub">{{ channel.description }}</span>
+      {% endif %}
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span id="ws-status-badge" class="badge badge-neutral">กำลังเชื่อมต่อ...</span>
+    </div>
+  </header>
+
+  <section id="chat-messages" class="chat-messages" aria-label="ข้อความในห้องแชท">
+    {% for msg in messages %}
+      <article class="chat-item" data-message-id="{{ msg.id }}">
+        <div class="chat-meta">
+          <span class="chat-sender">{{ msg.sender_name }}</span>
+          <time class="chat-time">{{ msg.created_at|date:"H:i" }}</time>
+        </div>
+        {% if msg.content %}
+          <p class="chat-text">{{ msg.content }}</p>
+        {% endif %}
+        {% if msg.file_asset %}
+          <div class="file-card">
+            <div class="file-card-icon">
+              {% lucide_icon msg.file_asset.mime_type|file_icon_name size=18 %}
+            </div>
+            <div class="file-card-info">
+              <div class="file-card-name" title="{{ msg.file_asset.original_name }}">{{ msg.file_asset.original_name }}</div>
+              <div class="file-card-meta">
+                <span>{{ msg.file_asset.size_bytes|filesize_compact }}</span>
+                <a href="{{ msg.file_asset.download_url }}?download=1" style="color:var(--accent);text-decoration:none;font-weight:500;">ดาวน์โหลด</a>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </article>
+    {% empty %}
+      <div id="chat-empty-state" style="margin:auto;text-align:center;color:var(--ink-muted);font-size:14px;">
+        ยังไม่มีข้อความในห้องนี้ ส่งข้อความหรือลากไฟล์มาวางเพื่อเริ่มต้น
+      </div>
+    {% endfor %}
+  </section>
+
+  <footer class="chat-composer">
+    <div id="chat-error-bar" style="display:none;margin-bottom:8px;color:var(--danger);font-size:13px;"></div>
+    <div id="chat-file-preview" style="display:none;align-items:center;gap:8px;margin-bottom:8px;"></div>
+    <form id="chat-form" class="chat-composer-row">
+      <input type="file" id="chat-file-input" style="display:none;" aria-label="เลือกไฟล์แนบ">
+      <button type="button" id="chat-attach-btn" class="icon-btn" title="แนบไฟล์ได้ทุกประเภท (สูงสุด {{ max_upload_mb }} MB)" aria-label="แนบไฟล์">
+        {% lucide_icon "paperclip" size=19 %}
+      </button>
+      <textarea id="chat-input" class="textarea" rows="1" placeholder="พิมพ์ข้อความหรือวางไฟล์..." style="resize:none;min-height:40px;max-height:140px;"></textarea>
+      <button type="submit" id="chat-send-btn" class="btn btn-primary" aria-label="ส่งข้อความ">
+        {% lucide_icon "send" size=16 %}
+        <span>ส่ง</span>
+      </button>
+    </form>
+  </footer>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/chat.js' %}"></script>
+{% endblock %}

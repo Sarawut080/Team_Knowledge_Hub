@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load static hub_icons %}
+
+{% block title %}ถาม AI — Team Knowledge Hub{% endblock %}
+
+{% block content %}
+<header class="hub-topbar">
+  <div class="hub-topbar-left">
+    <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="เปิดเมนู">
+      {% lucide_icon "menu" size=20 %}
+    </button>
+    {% lucide_icon "sparkles" size=18 %}
+    <h1 class="hub-page-title">ถาม AI</h1>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    {% if ai_status.local_ai_online %}
+      <span class="badge badge-success">{% lucide_icon "cpu" size=13 %} Local AI พร้อมใช้งาน</span>
+    {% else %}
+      <span class="badge badge-neutral">{% lucide_icon "cloud" size=13 %} {{ ai_status.active_chat_model }}</span>
+    {% endif %}
+  </div>
+</header>
+
+<div class="hub-scroll-body">
+  <div class="ask-container">
+    <form id="ask-form" class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <label for="ask-input" style="font-size:14px;font-weight:600;">ค้นหาคำตอบจากไฟล์ แชท และงานของทีม</label>
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="ask-input" class="input" placeholder="ถามเรื่องงาน เอกสาร หรือมติประชุม..." autocomplete="off" required>
+        <button type="submit" id="ask-submit-btn" class="btn btn-primary">
+          {% lucide_icon "search" size=16 %}
+          <span>ถาม</span>
+        </button>
+        <button type="button" id="ask-stop-btn" class="btn btn-danger" style="display:none;">
+          {% lucide_icon "square" size=14 %}
+          <span>หยุด</span>
+        </button>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div class="chip-row" role="group" aria-label="ตัวกรองแหล่งข้อมูล">
+          <button type="button" class="filter-pill is-active" data-source="">ทั้งหมด</button>
+          <button type="button" class="filter-pill" data-source="file">ไฟล์เอกสาร</button>
+          <button type="button" class="filter-pill" data-source="clickup">ClickUp</button>
+          <button type="button" class="filter-pill" data-source="digest">สรุปรายวัน</button>
+        </div>
+        <span id="ask-status" style="font-size:13px;color:var(--ink-secondary);"></span>
+      </div>
+    </form>
+
+    <div class="chip-row" aria-label="ตัวอย่างคำถาม">
+      {% for prompt in starter_prompts %}
+        <button type="button" class="prompt-chip" data-prompt="{{ prompt }}">{{ prompt }}</button>
+      {% endfor %}
+    </div>
+
+    <section id="ask-result-card" class="card" style="display:none;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-size:13px;font-weight:600;color:var(--ink-secondary);">คำตอบ</span>
+        <span id="ask-provider-badge" class="badge badge-neutral"></span>
+      </div>
+      <div id="ask-answer-body" class="prose" style="font-size:15px;"></div>
+
+      <div id="ask-citations-wrap" style="display:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);">
+        <h2 style="margin:0 0 10px;font-size:13px;font-weight:600;color:var(--ink-secondary);">แหล่งอ้างอิง</h2>
+        <div id="ask-citations-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/ask.js' %}"></script>
+{% endblock %}

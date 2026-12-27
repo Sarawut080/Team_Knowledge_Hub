@@ -1,0 +1,109 @@
+{% load static hub_icons %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Team Knowledge Hub{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/hub.css' %}">
+</head>
+<body>
+  <div class="hub-shell">
+    <div id="sidebar-scrim" class="sidebar-scrim"></div>
+
+    <aside id="hub-sidebar" class="hub-sidebar" aria-label="แถบนำทางหลัก">
+      <div class="hub-brand">
+        <a href="/chat/general/" class="hub-brand-title">
+          <span class="hub-brand-mark">{% lucide_icon "sparkles" size=16 %}</span>
+          <span>Team Hub</span>
+        </a>
+      </div>
+
+      <nav class="hub-nav" aria-label="เมนูหลัก">
+        <a href="/chat/general/" class="hub-nav-link {% if active_nav == 'chat' %}is-active{% endif %}">
+          {% lucide_icon "message-square" size=18 %}
+          <span>แชททีม</span>
+        </a>
+        <a href="/ask/" class="hub-nav-link {% if active_nav == 'ask' %}is-active{% endif %}">
+          {% lucide_icon "sparkles" size=18 %}
+          <span>ถาม AI</span>
+        </a>
+        <a href="/digest/" class="hub-nav-link {% if active_nav == 'digest' %}is-active{% endif %}">
+          {% lucide_icon "calendar-days" size=18 %}
+          <span>สรุปรายวัน</span>
+        </a>
+        <a href="/connections/" class="hub-nav-link {% if active_nav == 'connections' %}is-active{% endif %}">
+          {% lucide_icon "database" size=18 %}
+          <span>แหล่งข้อมูล</span>
+        </a>
+      </nav>
+
+      <div class="hub-section-label">
+        <span>ห้องแชท</span>
+        <button type="button" id="open-new-channel-btn" class="icon-btn" style="width:28px;height:28px;" aria-label="สร้างห้องแชทใหม่">
+          {% lucide_icon "plus" size=15 %}
+        </button>
+      </div>
+
+      <div class="hub-channel-list">
+        {% for ch in sidebar_channels %}
+          <a href="{% url 'chat_room' slug=ch.slug %}" class="hub-channel-link {% if channel and channel.slug == ch.slug %}is-active{% endif %}">
+            {% lucide_icon "hash" size=15 %}
+            <span>{{ ch.name }}</span>
+          </a>
+        {% empty %}
+          <span style="padding:6px 12px;font-size:13px;color:var(--ink-muted);">ยังไม่มีห้อง</span>
+        {% endfor %}
+      </div>
+
+      <div class="hub-sidebar-footer">
+        <button type="button" id="sidebar-user-btn" class="hub-user-btn" aria-label="เปลี่ยนชื่อเล่น">
+          <span class="hub-user-avatar">{% lucide_icon "user" size=15 %}</span>
+          <span id="sidebar-nickname-label" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">ตั้งชื่อเล่น</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="hub-main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- Nickname Modal (No-Login Mode) -->
+  <div id="nickname-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="nickname-modal-title">
+    <div class="modal-dialog">
+      <h2 id="nickname-modal-title" style="margin:0 0 6px;font-size:16px;font-weight:600;">ชื่อเล่นของคุณในทีม</h2>
+      <p style="margin:0 0 14px;font-size:13px;color:var(--ink-secondary);">ใช้แสดงชื่อผู้ส่งในห้องแชทและไฟล์ที่อัปโหลด</p>
+      <form id="nickname-form" style="display:flex;flex-direction:column;gap:12px;">
+        <input type="text" id="nickname-input" class="input" placeholder="เช่น ต้น, มายด์, ทีมเดฟ" maxlength="60" required>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" id="nickname-cancel-btn" class="btn btn-secondary">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- New Channel Modal -->
+  <div id="new-channel-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="new-channel-title">
+    <div class="modal-dialog">
+      <h2 id="new-channel-title" style="margin:0 0 12px;font-size:16px;font-weight:600;">สร้างห้องแชทใหม่</h2>
+      <form method="post" action="{% url 'chat_create_channel' %}" style="display:flex;flex-direction:column;gap:10px;">
+        {% csrf_token %}
+        <input type="text" id="new-channel-name" name="name" class="input" placeholder="ชื่อห้อง เช่น design, project-a" maxlength="120" required>
+        <input type="text" name="description" class="input" placeholder="คำอธิบายสั้น (ไม่บังคับ)" maxlength="300">
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" id="cancel-new-channel-btn" class="btn btn-secondary">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary">สร้างห้อง</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="{% static 'js/nickname.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
